@@ -23,7 +23,7 @@ swipl convoy_plan.pl               # load the file, opens the ?- prompt
 Shortcut: `demo.` runs steps 1, 4, 5 back to back.
 
 ## Browser version
-Serve this folder (`python -m http.server 8000`) and open `http://localhost:8000`, or use the GitHub Pages link. Click a route on the map to close it, pick a capacity, and press **Play** to step the convoy through the plan. The console at the bottom shows each Prolog query the page sends.
+Double-click `index.html`, or use the GitHub Pages link. Wait for the badge to say "Prolog engine ready". Click a route on the map to close it, pick a capacity, and press **Play** to step the convoy through the plan. The console at the bottom shows each Prolog query the page sends.
 
 ## Talking points: why Prolog fits planning
 1. **Declarative.** You state *what* is true (facts) and *what* a legal move is (rules). The engine handles *how* to search.

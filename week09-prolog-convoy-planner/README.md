@@ -17,11 +17,10 @@ swipl convoy_plan.pl     # SWI-Prolog 9.x
 The same `convoy_plan.pl` runs in the browser on SWI-Prolog compiled to WebAssembly (`swipl-wasm`), so nothing needs to be installed.
 The page shows the route map, lets you close routes and change capacity, steps through the plan on the map,
 and prints every Prolog query it sends.
-```bash
-python -m http.server 8000     # from this folder
-# open http://localhost:8000
-```
-Open it through a web server, not by double-clicking the file: the page loads `convoy_plan.pl` with `fetch`, and browsers block that for `file://` pages.
+**To run it, double-click `index.html`.** No server or install is needed, only internet access the first time so the Prolog engine (about 6 MB) can download.
+The page embeds a copy of `convoy_plan.pl`. After editing the `.pl` file, run `python build_index.py` to refresh that copy.
+When the page is served over HTTP (GitHub Pages, or any local server), it loads `convoy_plan.pl` directly instead.
+
 With GitHub Pages turned on for this repo, the page is at `https://carlitogr.github.io/cosc631/week09-prolog-convoy-planner/`.
 
 ## Model
