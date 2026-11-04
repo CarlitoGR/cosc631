@@ -16,7 +16,8 @@
         ?- demo.                      % full walkthrough
         ?- plan.                      % plan with current data
         ?- close_route(kuwait, iraq), plan.
-        ?- reset.                     % reopen all routes
+        ?- set_capacity(2), plan.     % change convoy capacity live
+        ?- reset.                     % reopen all routes, capacity back to 3
 */
 
 :- use_module(library(heaps)).
@@ -25,6 +26,7 @@
 :- use_module(library(apply)).
 
 :- dynamic closed/2.
+:- dynamic convoy_capacity/1.
 
 % ============================================================================
 % SCENARIO DATA -- edit this block to change the problem
@@ -72,7 +74,8 @@ route(uae,    afghanistan, air,    4).
 route(kuwait, afghanistan, air,    5).
 
 convoy_start(bsa).
-convoy_capacity(3).            % max loads on the convoy at one time
+default_capacity(3).           % max loads on the convoy at one time
+convoy_capacity(3).
 handling_hours(1).             % hours per load/unload action
 return_to_base(true).          % plan must end back at the start location
 
@@ -94,10 +97,23 @@ close_route(A, B) :-
     (   closed(A, B) -> true ; assertz(closed(A, B)) ),
     format("~n  ** ROUTE CLOSED: ~w <-> ~w **~n", [A, B]).
 
+%!  open_route(+A, +B) is det.
+open_route(A, B) :-
+    retractall(closed(A, B)),
+    retractall(closed(B, A)).
+
+%!  set_capacity(+Loads) is det.
+set_capacity(N) :-
+    must_be(positive_integer, N),
+    retractall(convoy_capacity(_)),
+    assertz(convoy_capacity(N)).
+
 %!  reset is det.
 reset :-
     retractall(closed(_, _)),
-    format("~n  All routes open.~n").
+    default_capacity(Cap),
+    set_capacity(Cap),
+    format("~n  All routes open, capacity ~w.~n", [Cap]).
 
 % ============================================================================
 % STATE:  s(Location, Cargo, Stock, Demand)
@@ -196,6 +212,17 @@ ucs(Q0, Visited, N, Path, Cost, Expanded) :-
     ).
 
 push(P-N, H0, H) :- add_to_heap(H0, P, N, H).
+
+%!  plan_rows(-Rows, -Hours, -Expanded) is semidet.
+%   The plan as flat lists for a front end (atoms and numbers only):
+%   [Kind, Item, From, To, Mode, Hours, Clock]
+plan_rows(Rows, Hours, Expanded) :-
+    solve(Plan, Hours, Expanded),
+    foldl(plan_row, Plan, Rows, 0, _).
+
+plan_row(load(C, L),   [load, C, L, L, none, H, T], T0, T) :- handling_hours(H), T is T0 + H.
+plan_row(unload(C, L), [unload, C, L, L, none, H, T], T0, T) :- handling_hours(H), T is T0 + H.
+plan_row(move(A, B, M, H), [move, none, A, B, M, H, T], T0, T) :- T is T0 + H.
 
 % ============================================================================
 % OUTPUT

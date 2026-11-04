@@ -13,6 +13,17 @@ swipl convoy_plan.pl     # SWI-Prolog 9.x
 ```
 `DEMO_RUNSHEET.md` has the full in-class query sequence and talking points.
 
+## Browser front end (`index.html`)
+The same `convoy_plan.pl` runs in the browser on SWI-Prolog compiled to WebAssembly (`swipl-wasm`), so nothing needs to be installed.
+The page shows the route map, lets you close routes and change capacity, steps through the plan on the map,
+and prints every Prolog query it sends.
+```bash
+python -m http.server 8000     # from this folder
+# open http://localhost:8000
+```
+Open it through a web server, not by double-clicking the file: the page loads `convoy_plan.pl` with `fetch`, and browsers block that for `file://` pages.
+With GitHub Pages turned on for this repo, the page is at `https://carlitogr.github.io/cosc631/week09-prolog-convoy-planner/`.
+
 ## Model
 | Element | Prolog representation |
 |---|---|
@@ -23,6 +34,7 @@ swipl convoy_plan.pl     # SWI-Prolog 9.x
 | State | `s(Location, Cargo, Stock, Demand)`, a pure term with no `assert/retract` during search |
 | Actions | `step/4`: load, unload, move |
 | Search | Uniform-cost (Dijkstra) via `library(heaps)` + visited set (`library(assoc)`) |
+| Front-end API | `plan_rows/3`, `set_capacity/1`, `open_route/2` |
 
 ## Improvements over the source demo
 1. **Real backtracking.** The original changed the database (`assert/retract`) inside the search and committed with cut. It could only return the first plan it found.

@@ -17,9 +17,13 @@ swipl convoy_plan.pl               # load the file, opens the ?- prompt
 | 4 | `plan.` | "The planner searches the whole state space and returns the **minimum-hours** plan: 30 steps, 64 hours." |
 | 5 | `close_route(kuwait, jordan), plan.` | "Air corridor to Jordan is closed. Change one fact and it **re-plans**: 90 hours, now ground through Iraq." |
 | 6 | `close_route(kuwait, afghanistan), close_route(uae, afghanistan), plan.` | "Cut every leg into Afghanistan and it **proves** no plan exists. That isn't a crash." |
-| 7 | `reset.` | Reopens all routes. |
+| 7 | `set_capacity(2), plan.` | "Shrink the convoy to 2 loads. More trips, 84 hours." |
+| 8 | `reset.` | Reopens all routes and sets capacity back to 3. |
 
 Shortcut: `demo.` runs steps 1, 4, 5 back to back.
+
+## Browser version
+Serve this folder (`python -m http.server 8000`) and open `http://localhost:8000`, or use the GitHub Pages link. Click a route on the map to close it, pick a capacity, and press **Play** to step the convoy through the plan. The console at the bottom shows each Prolog query the page sends.
 
 ## Talking points: why Prolog fits planning
 1. **Declarative.** You state *what* is true (facts) and *what* a legal move is (rules). The engine handles *how* to search.

@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Convoy Planner</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: an operations board. Map + controls on the left, the OPORD timeline on the right, Prolog console below. */
+:root {
+  --bg: #eef0e8;
+  --panel: #f8f9f4;
+  --line: #cfd4c2;
+  --fg: #1c2119;
+  --muted: #5d6555;
+  --accent: #4b5a26;
+  --accent-fg: #f6f8ee;
+  --air: #2c5d8f;
+  --ground: #3a4232;
+  --closed: #b3261e;
+  --load: #8a5a00;
+  --deliver: #2e6b34;
+  --hl: #d9a400;
+  --code-bg: #e4e7dc;
+  --font-display: "Saira Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12160f; --panel: #1a1f16; --line: #333b2b; --fg: #e3e6da; --muted: #9aa38d;
+    --accent: #a9bc72; --accent-fg: #141a0c; --air: #7fa7d6; --ground: #c3c9b4; --closed: #f08a80;
+    --load: #e2b45a; --deliver: #7fc98a; --hl: #f2c94c; --code-bg: #0e120b; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12160f; --panel: #1a1f16; --line: #333b2b; --fg: #e3e6da; --muted: #9aa38d;
+  --accent: #a9bc72; --accent-fg: #141a0c; --air: #7fa7d6; --ground: #c3c9b4; --closed: #f08a80;
+  --load: #e2b45a; --deliver: #7fc98a; --hl: #f2c94c; --code-bg: #0e120b; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.5 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 18px; }
+
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--fg); padding-bottom: 10px; }
+h1 { font: 700 clamp(28px, 4.4vw, 44px)/1 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); margin: 4px 0 0; font-size: 14px; }
+.engine { font: 500 12px var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.engine i { width: 8px; height: 8px; border-radius: 50%; background: var(--load); }
+.engine.ready i { background: var(--deliver); }
+.engine.error i { background: var(--closed); }
+
+.board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 900px) { .board { grid-template-columns: minmax(0, 1fr); } }
+.col { display: grid; gap: 18px; min-width: 0; }
+
+section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px 16px; min-width: 0; }
+h2 { font: 700 15px/1.2 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; margin: 0 0 10px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+h2 small { font: 400 12px var(--font-body); letter-spacing: 0; text-transform: none; }
+
+/* Map */
+.map-box { overflow-x: auto; }
+svg.map { width: 100%; min-width: 520px; height: auto; display: block; }
+.edge path.line { fill: none; stroke-width: 3; }
+.edge.ground path.line { stroke: var(--ground); }
+.edge.air path.line { stroke: var(--air); stroke-dasharray: 7 6; }
+.edge.closed path.line { stroke: var(--closed); stroke-dasharray: 2 6; opacity: 0.8; }
+.edge.active path.line { stroke: var(--hl); stroke-width: 6; stroke-dasharray: none; }
+.edge path.hit { fill: none; stroke: transparent; stroke-width: 22; cursor: pointer; }
+.edge:focus { outline: none; }
+.edge:focus-visible path.line { stroke-width: 6; }
+.edge text { font: 500 12px var(--font-mono); fill: var(--fg); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; pointer-events: none; }
+.edge.closed text { fill: var(--closed); }
+.node circle { fill: var(--panel); stroke: var(--fg); stroke-width: 2; }
+.node.base circle { fill: var(--accent); stroke: var(--accent); }
+.node.here circle { stroke: var(--hl); stroke-width: 5; }
+.node text { font: 700 15px var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; fill: var(--fg); paint-order: stroke; stroke: var(--panel); stroke-width: 5px; }
+.node text.need { font: 500 11px var(--font-body); letter-spacing: 0; text-transform: none; fill: var(--muted); }
+.convoy rect { fill: var(--hl); stroke: var(--fg); stroke-width: 1.5; }
+.convoy text { font: 700 10px var(--font-mono); fill: #1c2119; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { width: 28px; height: 8px; }
+
+/* Controls */
+.controls { display: grid; gap: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.label { font: 600 12px var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); min-width: 90px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.seg button { border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--fg); font: 500 14px var(--font-mono); padding: 6px 14px; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+button.btn { font: 600 14px var(--font-body); border-radius: 5px; padding: 9px 16px; cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--fg); }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+button:disabled { opacity: 0.5; cursor: wait; }
+button:focus-visible, .chip:focus-visible { outline: 3px solid var(--hl); outline-offset: 2px; }
+
+.routes { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font: 500 13px var(--font-body); display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: transparent; color: var(--fg); cursor: pointer; }
+.chip .mode { font: 500 11px var(--font-mono); text-transform: uppercase; color: var(--muted); }
+.chip.air .mode { color: var(--air); }
+.chip.closed { border-color: var(--closed); color: var(--closed); text-decoration: line-through; }
+.chip.closed .mode { color: var(--closed); }
+
+/* Situation */
+.table-box { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 11px var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+td.loc { font: 700 15px var(--font-display); letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; }
+.tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 3px; margin: 1px 4px 1px 0; border: 1px solid var(--line); white-space: nowrap; }
+.tag.has { border-color: color-mix(in srgb, var(--load) 55%, transparent); }
+.tag.need { border-color: color-mix(in srgb, var(--deliver) 55%, transparent); }
+.tag b { font-family: var(--font-mono); font-weight: 500; }
+.none { color: var(--muted); }
+
+/* Results */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 520px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stat { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; }
+.stat:first-child { border-left-color: var(--accent); }
+.stat .k { font: 600 11px var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.stat .v { font: 700 30px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.stat .d { font: 500 12px var(--font-mono); }
+.d.up { color: var(--closed); }
+.d.down { color: var(--deliver); }
+.verdict { margin: 12px 0 0; padding: 10px 12px; border-radius: 5px; border: 1px solid var(--closed); color: var(--closed); font-weight: 600; }
+
+.cargo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
+.slot { min-width: 104px; height: 28px; border: 1.5px dashed var(--line); border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; padding: 0 8px; }
+.slot.full { border: 1.5px solid var(--load); background: color-mix(in srgb, var(--load) 14%, transparent); font-weight: 600; }
+
+ol.opord { list-style: none; margin: 12px 0 0; padding: 0; max-height: 560px; overflow-y: auto; border-top: 1px solid var(--line); }
+ol.opord li { display: grid; grid-template-columns: 34px 58px 78px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 6px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+ol.opord li:hover { background: color-mix(in srgb, var(--hl) 10%, transparent); }
+ol.opord li.on { background: color-mix(in srgb, var(--hl) 24%, transparent); }
+ol.opord .n { font: 500 12px var(--font-mono); color: var(--muted); text-align: right; }
+ol.opord .t { font: 500 13px var(--font-mono); font-variant-numeric: tabular-nums; }
+.verb { font: 700 12px var(--font-display); letter-spacing: 0.1em; text-align: center; padding: 2px 0; border-radius: 3px; border: 1px solid currentColor; }
+.verb.load { color: var(--load); }
+.verb.unload { color: var(--deliver); }
+.verb.move { color: var(--ground); }
+.verb.move.air { color: var(--air); }
+.empty { color: var(--muted); padding: 14px 0 4px; }
+
+/* Console + source */
+pre.console, pre.src { margin: 0; background: var(--code-bg); border-radius: 5px; padding: 12px 14px; font: 13px/1.55 var(--font-mono); overflow: auto; max-height: 260px; white-space: pre; }
+pre.src { max-height: 520px; }
+.console .q { color: var(--accent); }
+.console .o { color: var(--muted); }
+details summary { cursor: pointer; font: 700 15px var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+details[open] summary { margin-bottom: 10px; }
+footer { color: var(--muted); font-size: 13px; }
+footer a { color: inherit; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Convoy Planner</h1>
+      <p class="sub">The planning is done by Prolog (SWI-Prolog, compiled to WebAssembly) running in this page. COSC 631, week 9.</p>
+    </div>
+    <div class="engine" id="engine" role="status"><i></i><span id="engine-text">Starting Prolog engine…</span></div>
+  </header>
+
+  <div class="board">
+    <div class="col">
+      <section class="panel" aria-labelledby="h-map">
+        <h2 id="h-map">Area of operations <small>Click a route to close or reopen it</small></h2>
+        <div class="map-box"><svg class="map" id="map" viewBox="0 0 660 410" role="img" aria-label="Route network map"></svg></div>
+        <div class="legend">
+          <span><svg viewBox="0 0 28 8"><line x1="0" y1="4" x2="28" y2="4" stroke="var(--ground)" stroke-width="3"/></svg>Ground route</span>
+          <span><svg viewBox="0 0 28 8"><line x1="0" y1="4" x2="28" y2="4" stroke="var(--air)" stroke-width="3" stroke-dasharray="7 6"/></svg>Air route</span>
+          <span><svg viewBox="0 0 28 8"><line x1="0" y1="4" x2="28" y2="4" stroke="var(--closed)" stroke-width="3" stroke-dasharray="2 6"/></svg>Closed</span>
+          <span><svg viewBox="0 0 28 8"><line x1="0" y1="4" x2="28" y2="4" stroke="var(--hl)" stroke-width="5"/></svg>Selected step</span>
+        </div>
+      </section>
+
+      <section class="panel controls" aria-labelledby="h-ctl">
+        <h2 id="h-ctl">Mission constraints</h2>
+        <div class="row">
+          <span class="label" id="cap-label">Capacity</span>
+          <div class="seg" id="cap" role="group" aria-labelledby="cap-label"></div>
+          <span class="none" style="font-size:13px">loads on the convoy at once</span>
+        </div>
+        <div class="row" style="align-items:flex-start">
+          <span class="label">Routes</span>
+          <div class="routes" id="routes" style="flex:1;min-width:0"></div>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btn-plan" disabled>Plan mission</button>
+          <button class="btn" id="btn-reset" disabled>Reset</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="h-sit">
+        <h2 id="h-sit">Situation <small>Facts loaded from convoy_plan.pl</small></h2>
+        <div class="table-box">
+          <table>
+            <thead><tr><th>Location</th><th>On hand</th><th>Required</th></tr></thead>
+            <tbody id="sit"><tr><td colspan="3" class="none">Waiting for Prolog…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel" aria-labelledby="h-res">
+        <h2 id="h-res">Convoy OPORD <small id="res-note">Minimum-hours plan</small></h2>
+        <div class="stats">
+          <div class="stat"><div class="k">Total time</div><div class="v" id="s-hours">–</div><div class="d" id="s-delta">&nbsp;</div></div>
+          <div class="stat"><div class="k">Steps</div><div class="v" id="s-steps">–</div></div>
+          <div class="stat"><div class="k">States searched</div><div class="v" id="s-states">–</div></div>
+          <div class="stat"><div class="k">Solve time</div><div class="v" id="s-ms">–</div></div>
+        </div>
+        <div class="verdict" id="verdict" hidden>No feasible plan. Prolog searched every reachable state and none meets all requirements with these routes and this capacity.</div>
+        <div class="cargo" id="cargo-row" hidden><span class="label" style="min-width:0">Onboard</span><span id="cargo"></span></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="btn-play" disabled>Play</button>
+          <button class="btn" id="btn-prev" disabled aria-label="Previous step">◀</button>
+          <button class="btn" id="btn-next" disabled aria-label="Next step">▶</button>
+        </div>
+        <ol class="opord" id="opord"><li class="empty" style="display:block;cursor:default">The plan appears here once Prolog finishes.</li></ol>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel" aria-labelledby="h-con">
+    <h2 id="h-con">Prolog console <small>The queries this page sends, and what Prolog prints</small></h2>
+    <pre class="console" id="console" aria-live="polite"></pre>
+  </section>
+
+  <section class="panel">
+    <details>
+      <summary>Prolog source (convoy_plan.pl)</summary>
+      <pre class="src" id="src">Loading…</pre>
+    </details>
+  </section>
+
+  <footer>Adapted from the Quantum Prolog <a href="https://quantumprolog.sgml.net/container-planning-demo/part1.html" target="_blank" rel="noopener">container-planning demo</a>. Source: <a href="https://github.com/CarlitoGR/cosc631/tree/main/week09-prolog-convoy-planner" target="_blank" rel="noopener">CarlitoGR/cosc631</a>.</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/swipl-wasm@8.2.4/dist/swipl/swipl-bundle.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const ID = /^[a-z][a-z0-9_]*$/;
+  const SVGNS = "http://www.w3.org/2000/svg";
+
+  // Map layout (rough geography). Locations not listed here are placed on a ring.
+  const POS = {
+    jordan: [95, 160], iraq: [265, 95], kuwait: [320, 245],
+    bsa: [190, 340], uae: [470, 345], afghanistan: [540, 110],
+  };
+
+  const state = {
+    pl: null, locations: [], items: {}, routes: [], stock: [], reqs: [], base: null,
+    capacity: 3, defaultCap: 3, closed: new Set(), rows: [], step: -1, timer: null, lastHours: null,
+  };
+
+  // ---------- console ----------
+  const con = $("console");
+  function log(text, cls) {
+    const line = document.createElement("span");
+    line.className = cls || "o";
+    line.textContent = text + "\n";
+    con.appendChild(line);
+    con.scrollTop = con.scrollHeight;
+  }
+
+  // ---------- Prolog helpers ----------
+  function q(goal, echo = true) {
+    if (echo) log("?- " + goal + ".", "q");
+    return state.pl.prolog.query(goal).once();
+  }
+  function all(template, goal) {
+    const r = q(`findall(${template}, (${goal}), L)`, false);
+    return r && r.success !== false ? r.L : [];
+  }
+  const key = (a, b) => [a, b].sort().join("|");
+  const label = (id) => {
+    const loc = state.locations.find((l) => l[0] === id);
+    const name = loc ? loc[1] : id;
+    return name.length > 12 ? id.toUpperCase() : name;
+  };
+  const itemName = (id) => state.items[id] || id;
+
+  // ---------- load ----------
+  async function boot() {
+    try {
+      const srcText = await (await fetch("convoy_plan.pl", { cache: "no-store" })).text();
+      $("src").textContent = srcText;
+      state.pl = await SWIPL({
+        arguments: ["-q"],
+        print: (t) => { if (t.trim()) log(t.replace(/^\s+/, ""), "o"); },
+        printErr: (t) => { if (t.trim()) log(t, "o"); },
+      });
+      state.pl.FS.writeFile("/convoy_plan.pl", srcText);
+      log("?- consult('convoy_plan.pl').", "q");
+      const ok = state.pl.prolog.query("consult('/convoy_plan.pl')").once();
+      if (!ok || ok.success === false) throw new Error("consult failed");
+      readFacts();
+      $("engine").classList.add("ready");
+      $("engine-text").textContent = "Prolog engine ready";
+      ["btn-plan", "btn-reset"].forEach((b) => ($(b).disabled = false));
+      plan();
+    } catch (err) {
+      $("engine").classList.add("error");
+      $("engine-text").textContent = "Prolog failed to load";
+      log("Error: " + (err && err.message ? err.message : err) +
+        ". Serve this folder over HTTP (python -m http.server) rather than opening the file directly.", "o");
+    }
+  }
+
+  function readFacts() {
+    state.locations = all("[I,N]", "location(I,N)");
+    state.items = Object.fromEntries(all("[I,N]", "item(I,N)"));
+    state.routes = all("[A,B,M,H]", "route(A,B,M,H)");
+    state.stock = all("[L,C,N]", "stock(L,C,N)");
+    state.reqs = all("[L,C,N]", "requirement(L,C,N)");
+    state.base = q("convoy_start(S)", false).S;
+    state.defaultCap = q("default_capacity(C)", false).C;
+    state.capacity = q("convoy_capacity(C)", false).C;
+    state.closed = new Set(all("[A,B]", "closed(A,B)").map(([a, b]) => key(a, b)));
+    const unknown = state.locations.map((l) => l[0]).filter((id) => !POS[id]);
+    unknown.forEach((id, i) => {
+      const a = (2 * Math.PI * i) / unknown.length;
+      POS[id] = [330 + 150 * Math.cos(a), 210 + 120 * Math.sin(a)];
+    });
+    renderCapacity();
+    renderRoutes();
+    renderSituation();
+    renderMap();
+  }
+
+  // ---------- render: controls ----------
+  function renderCapacity() {
+    const box = $("cap");
+    box.textContent = "";
+    [2, 3, 4, 5].forEach((n) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = n;
+      b.setAttribute("aria-pressed", String(n === state.capacity));
+      b.addEventListener("click", () => {
+        if (n === state.capacity) return;
+        q(`set_capacity(${n})`);
+        state.capacity = n;
+        renderCapacity();
+        plan();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function renderRoutes() {
+    const box = $("routes");
+    box.textContent = "";
+    state.routes.forEach(([a, b, mode, h]) => {
+      const closed = state.closed.has(key(a, b));
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = `chip ${mode}${closed ? " closed" : ""}`;
+      c.setAttribute("aria-pressed", String(closed));
+      c.title = closed ? "Closed. Click to reopen." : "Open. Click to close.";
+      c.innerHTML = `<span></span><span class="mode"></span>`;
+      c.firstChild.textContent = `${label(a)} ↔ ${label(b)}`;
+      c.lastChild.textContent = `${mode} ${h}h`;
+      c.addEventListener("click", () => toggleRoute(a, b));
+      box.appendChild(c);
+    });
+  }
+
+  function renderSituation() {
+    const tb = $("sit");
+    tb.textContent = "";
+    state.locations.forEach(([id]) => {
+      const tr = document.createElement("tr");
+      const has = state.stock.filter((s) => s[0] === id);
+      const need = state.reqs.filter((r) => r[0] === id);
+      const tags = (list, cls) => list.length
+        ? list.map(([, c, n]) => `<span class="tag ${cls}"><b>${n}×</b> ${esc(itemName(c))}</span>`).join("")
+        : `<span class="none">–</span>`;
+      tr.innerHTML = `<td class="loc"></td><td>${tags(has, "has")}</td><td>${tags(need, "need")}</td>`;
+      tr.firstChild.textContent = label(id) + (id === state.base ? " (base)" : "");
+      tb.appendChild(tr);
+    });
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  // ---------- render: map ----------
+  function geom(a, b, mode) {
+    const [x1, y1] = POS[a], [x2, y2] = POS[b];
+    if (mode !== "air") {
+      return { d: `M${x1},${y1} L${x2},${y2}`, lx: (x1 + x2) / 2, ly: (y1 + y2) / 2 - 8 };
+    }
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+    const off = Math.min(70, len * 0.28);
+    const cx = mx - (dy / len) * off, cy = my + (dx / len) * off;
+    return { d: `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`, lx: 0.25 * x1 + 0.5 * cx + 0.25 * x2, ly: 0.25 * y1 + 0.5 * cy + 0.25 * y2 };
+  }
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(SVGNS, tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => e.setAttribute(k, v));
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  function renderMap() {
+    const svg = $("map");
+    svg.textContent = "";
+    const row = state.rows[state.step];
+    const activeKey = row && row[0] === "move" ? key(row[2], row[3]) : null;
+    const here = row ? row[3] : state.base;
+
+    state.routes.forEach(([a, b, mode, h]) => {
+      const k = key(a, b);
+      const closed = state.closed.has(k);
+      const g = el("g", {
+        class: `edge ${mode}${closed ? " closed" : ""}${k === activeKey ? " active" : ""}`,
+        tabindex: "0", role: "button",
+        "aria-label": `${label(a)} to ${label(b)}, ${mode}, ${h} hours, ${closed ? "closed" : "open"}`,
+      }, svg);
+      const { d, lx, ly } = geom(a, b, mode);
+      el("path", { d, class: "line" }, g);
+      el("path", { d, class: "hit" }, g);
+      const t = el("text", { x: lx, y: ly, "text-anchor": "middle" }, g);
+      t.textContent = closed ? "CLOSED" : `${h}h`;
+      g.addEventListener("click", () => toggleRoute(a, b));
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleRoute(a, b); } });
+    });
+
+    state.locations.forEach(([id]) => {
+      const [x, y] = POS[id];
+      const g = el("g", { class: `node${id === state.base ? " base" : ""}${id === here ? " here" : ""}` }, svg);
+      el("circle", { cx: x, cy: y, r: id === state.base ? 11 : 9 }, g);
+      // Nodes in the lower part of the map get labels underneath, the rest above.
+      const below = y > 300;
+      const t = el("text", { x, y: below ? y + 30 : y - 34, "text-anchor": "middle" }, g);
+      t.textContent = label(id);
+      const left = remainingNeeds(id);
+      if (left) {
+        const n = el("text", { x, y: below ? y + 46 : y - 18, class: "need", "text-anchor": "middle" }, g);
+        n.textContent = left;
+      }
+    });
+
+    if (row || state.rows.length) {
+      const [x, y] = POS[here];
+      const dy = y > 300 ? -28 : 10;
+      const g = el("g", { class: "convoy", transform: `translate(${x + 14},${y + dy})` }, svg);
+      el("rect", { x: 0, y: 0, width: 46, height: 18, rx: 3 }, g);
+      const t = el("text", { x: 23, y: 13, "text-anchor": "middle" }, g);
+      t.textContent = "CONVOY";
+    }
+  }
+
+  // Requirements still open at a location, given playback position
+  function remainingNeeds(id) {
+    const need = {};
+    state.reqs.filter((r) => r[0] === id).forEach(([, c, n]) => (need[c] = (need[c] || 0) + n));
+    if (state.step >= 0) {
+      state.rows.slice(0, state.step + 1).forEach((r) => {
+        if (r[0] === "unload" && r[3] === id) need[r[1]] -= 1;
+      });
+    }
+    const open = Object.entries(need).filter(([, n]) => n > 0);
+    if (!Object.keys(need).length) return "";
+    if (!open.length) return "all delivered ✓";
+    return "needs " + open.map(([c, n]) => (n > 1 ? `${n}× ` : "") + itemName(c).toLowerCase()).join(", ");
+  }
+
+  // ---------- actions ----------
+  function toggleRoute(a, b) {
+    if (!ID.test(a) || !ID.test(b)) return;
+    const k = key(a, b);
+    if (state.closed.has(k)) { q(`open_route(${a}, ${b})`); state.closed.delete(k); }
+    else { q(`close_route(${a}, ${b})`); state.closed.add(k); }
+    renderRoutes();
+    plan();
+  }
+
+  function busy(on) {
+    ["btn-plan", "btn-reset"].forEach((b) => ($(b).disabled = on));
+    $("btn-plan").textContent = on ? "Planning…" : "Plan mission";
+    $("cap").querySelectorAll("button").forEach((b) => (b.disabled = on));
+    $("routes").querySelectorAll("button").forEach((b) => (b.disabled = on));
+  }
+
+  function plan() {
+    stop();
+    busy(true);
+    // Let the browser paint "Planning…" before the search blocks the thread.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const t0 = performance.now();
+      const r = q("plan_rows(Rows, Hours, States)");
+      const ms = Math.round(performance.now() - t0);
+      busy(false);
+      if (!r || r.success === false) {
+        log("false.", "o");
+        showInfeasible(ms);
+      } else {
+        log(`Hours = ${r.Hours}, States = ${r.States}, ${r.Rows.length} steps.`, "o");
+        showPlan(r.Rows, r.Hours, r.States, ms);
+      }
+    }));
+  }
+
+  function setDelta(hours) {
+    const d = $("s-delta");
+    d.className = "d";
+    if (state.lastHours == null || hours == null || hours === state.lastHours) { d.innerHTML = "&nbsp;"; return; }
+    const diff = hours - state.lastHours;
+    d.classList.add(diff > 0 ? "up" : "down");
+    d.textContent = `${diff > 0 ? "+" : "−"}${Math.abs(diff)} h vs. last plan`;
+  }
+
+  function showPlan(rows, hours, states, ms) {
+    state.rows = rows;
+    state.step = -1;
+    setDelta(hours);
+    state.lastHours = hours;
+    $("s-hours").textContent = `${hours} h`;
+    $("s-steps").textContent = rows.length;
+    $("s-states").textContent = states.toLocaleString("en-US");
+    $("s-ms").textContent = fmtMs(ms);
+    $("verdict").hidden = true;
+    $("cargo-row").hidden = false;
+    ["btn-play", "btn-prev", "btn-next"].forEach((b) => ($(b).disabled = false));
+    const ol = $("opord");
+    ol.textContent = "";
+    rows.forEach((r, i) => {
+      const [kind, item, from, to, mode, h, clock] = r;
+      const li = document.createElement("li");
+      li.tabIndex = 0;
+      const verb = kind === "load" ? "LOAD" : kind === "unload" ? "DELIVER" : "MOVE";
+      const text = kind === "move"
+        ? `${label(from)} → ${label(to)} · ${mode} ${h}h`
+        : kind === "load" ? `${itemName(item)} at ${label(from)}` : `${itemName(item)} to ${label(to)}`;
+      li.innerHTML = `<span class="n">${i + 1}</span><span class="t">H+${clock}</span><span class="verb ${kind} ${mode}">${verb}</span><span></span>`;
+      li.lastChild.textContent = text;
+      li.addEventListener("click", () => { stop(); go(i); });
+      li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stop(); go(i); } });
+      ol.appendChild(li);
+    });
+    renderCargo();
+    renderMap();
+  }
+
+  function showInfeasible(ms) {
+    state.rows = [];
+    state.step = -1;
+    $("s-hours").textContent = "—";
+    $("s-steps").textContent = "—";
+    $("s-states").textContent = "all";
+    $("s-ms").textContent = fmtMs(ms);
+    $("s-delta").innerHTML = "&nbsp;";
+    state.lastHours = null;
+    $("verdict").hidden = false;
+    $("cargo-row").hidden = true;
+    ["btn-play", "btn-prev", "btn-next"].forEach((b) => ($(b).disabled = true));
+    $("opord").innerHTML = '<li class="empty" style="display:block;cursor:default">Reopen a route or raise capacity to get a plan.</li>';
+    renderMap();
+  }
+
+  function fmtMs(ms) { return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`; }
+
+  function cargoAt(step) {
+    const cargo = [];
+    state.rows.slice(0, step + 1).forEach((r) => {
+      if (r[0] === "load") cargo.push(r[1]);
+      if (r[0] === "unload") cargo.splice(cargo.indexOf(r[1]), 1);
+    });
+    return cargo;
+  }
+  function renderCargo() {
+    const box = $("cargo");
+    box.textContent = "";
+    const cargo = cargoAt(state.step);
+    for (let i = 0; i < state.capacity; i++) {
+      const s = document.createElement("span");
+      s.className = "slot" + (cargo[i] ? " full" : "");
+      s.textContent = cargo[i] ? itemName(cargo[i]) : "empty";
+      box.appendChild(s);
+    }
+    box.style.display = "inline-flex";
+    box.style.flexWrap = "wrap";
+    box.style.gap = "6px";
+  }
+
+  function go(i) {
+    state.step = Math.max(-1, Math.min(i, state.rows.length - 1));
+    $("opord").querySelectorAll("li").forEach((li, j) => li.classList.toggle("on", j === state.step));
+    const cur = $("opord").children[state.step];
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+    renderCargo();
+    renderMap();
+  }
+  function stop() {
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    $("btn-play").textContent = "Play";
+  }
+  $("btn-play").addEventListener("click", () => {
+    if (state.timer) { stop(); return; }
+    if (state.step >= state.rows.length - 1) go(-1);
+    $("btn-play").textContent = "Pause";
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    state.timer = setInterval(() => {
+      if (state.step >= state.rows.length - 1) { stop(); return; }
+      go(state.step + 1);
+    }, reduce ? 1200 : 650);
+  });
+  $("btn-prev").addEventListener("click", () => { stop(); go(state.step - 1); });
+  $("btn-next").addEventListener("click", () => { stop(); go(state.step + 1); });
+  $("btn-plan").addEventListener("click", plan);
+  $("btn-reset").addEventListener("click", () => {
+    q("reset");
+    state.closed.clear();
+    state.capacity = state.defaultCap;
+    state.lastHours = null;
+    renderCapacity();
+    renderRoutes();
+    plan();
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
