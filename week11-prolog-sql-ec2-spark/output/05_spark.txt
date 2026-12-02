@@ -1,0 +1,178 @@
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+netlib-blas: JNI_OnLoad: dlopen(libblas.so.3) failed: libblas.so.3: cannot open shared object file: No such file or directory
+Spark 4.3.0 | pandas 2.3.3
+
+====================================================================================================
+1. SQL -> SQLite -> pandas -> Spark temp views
+====================================================================================================
+pandas emp: (14, 8), dept: (4, 3)
+root
+ |-- empno: integer (nullable = true)
+ |-- ename: string (nullable = true)
+ |-- job: string (nullable = true)
+ |-- mgr: integer (nullable = true)
+ |-- hiredate: date (nullable = true)
+ |-- sal: integer (nullable = true)
+ |-- comm: integer (nullable = true)
+ |-- deptno: integer (nullable = true)
+
++-----+------+---------+----+----------+----+----+------+
+|empno|ename |job      |mgr |hiredate  |sal |comm|deptno|
++-----+------+---------+----+----------+----+----+------+
+|7369 |SMITH |CLERK    |7902|1980-12-17|800 |NULL|20    |
+|7499 |ALLEN |SALESMAN |7698|1981-02-20|1600|300 |30    |
+|7521 |WARD  |SALESMAN |7698|1981-02-22|1250|500 |30    |
+|7566 |JONES |MANAGER  |7839|1981-04-02|2975|NULL|20    |
+|7654 |MARTIN|SALESMAN |7698|1981-09-28|1250|1400|30    |
+|7698 |BLAKE |MANAGER  |7839|1981-05-01|2850|NULL|30    |
+|7782 |CLARK |MANAGER  |7839|1981-06-09|2450|NULL|10    |
+|7788 |SCOTT |ANALYST  |7566|1987-04-19|3000|NULL|20    |
+|7839 |KING  |PRESIDENT|NULL|1981-11-17|5000|NULL|10    |
+|7844 |TURNER|SALESMAN |7698|1981-09-08|1500|0   |30    |
+|7876 |ADAMS |CLERK    |7788|1987-05-23|1100|NULL|20    |
+|7900 |JAMES |CLERK    |7698|1981-12-03|950 |NULL|30    |
+|7902 |FORD  |ANALYST  |7566|1981-12-03|3000|NULL|20    |
+|7934 |MILLER|CLERK    |7782|1982-01-23|1300|NULL|10    |
++-----+------+---------+----+----------+----+----+------+
+
+
+====================================================================================================
+2. Payroll by department: pandas vs Spark (left join keeps empty dept 40)
+====================================================================================================
+pandas:
+ deptno      dname  staff  payroll  avg_sal
+     10 ACCOUNTING      3     8750  2916.67
+     20   RESEARCH      5    10875  2175.00
+     30      SALES      6     9400  1566.67
+     40 OPERATIONS      0        0      NaN
+
+Spark:
++------+----------+-----+-------+-------+
+|deptno|dname     |staff|payroll|avg_sal|
++------+----------+-----+-------+-------+
+|10    |ACCOUNTING|3    |8750   |2916.67|
+|20    |RESEARCH  |5    |10875  |2175.0 |
+|30    |SALES     |6    |9400   |1566.67|
+|40    |OPERATIONS|0    |0      |NULL   |
++------+----------+-----+-------+-------+
+
+pandas == Spark: True
+
+====================================================================================================
+3. Q1-Q5 from sql/queries.sql on Spark SQL (same text as SQLite/PostgreSQL)
+====================================================================================================
+
+Q1: Which department is located in Boston?
++------+----------+
+|deptno|dname     |
++------+----------+
+|40    |OPERATIONS|
++------+----------+
+
+
+Q2: Employees who work in RESEARCH.
++-----+-----+
+|empno|ename|
++-----+-----+
+|7369 |SMITH|
+|7566 |JONES|
+|7788 |SCOTT|
+|7876 |ADAMS|
+|7902 |FORD |
++-----+-----+
+
+
+Q3: Employees who are a manager or the president.
++-----+
+|ename|
++-----+
+|BLAKE|
+|CLARK|
+|JONES|
+|KING |
++-----+
+
+
+Q4: Employees who earn more than their direct supervisor.
++-----+----+--------+-------+
+|ename|sal |mgr_name|mgr_sal|
++-----+----+--------+-------+
+|FORD |3000|JONES   |2975   |
+|SCOTT|3000|JONES   |2975   |
++-----+----+--------+-------+
+
+
+Q5: Everyone managed directly or indirectly by JONES (recursive closure).
++---+-----+
+|lvl|ename|
++---+-----+
+|1  |FORD |
+|1  |SCOTT|
+|2  |ADAMS|
+|2  |SMITH|
++---+-----+
+
+
+====================================================================================================
+4. Q5b: semi-naive fixpoint -- who is under JONES, round by round
+====================================================================================================
+round 1: new = ['FORD', 'SCOTT']
+round 2: new = ['ADAMS', 'SMITH']
+round 3: no new facts -> fixpoint reached
+closure = ['ADAMS', 'FORD', 'SCOTT', 'SMITH']
+
+====================================================================================================
+5. Inheritance via WITH RECURSIVE on Spark SQL (matches prolog/inheritance.pl)
+====================================================================================================
++--------+----------+-------+
+|obj     |attr      |val    |
++--------+----------+-------+
+|cargo_12|armored   |no     |
+|cargo_12|cargo     |general|
+|cargo_12|crew      |2      |
+|cargo_12|payload_lb|22000  |
+|cargo_12|wheels    |6      |
+|fuel_07 |armored   |no     |
+|fuel_07 |cargo     |fuel   |
+|fuel_07 |crew      |2      |
+|fuel_07 |payload_lb|20000  |
+|fuel_07 |wheels    |6      |
+|hmmwv_01|armored   |yes    |
+|hmmwv_01|crew      |1      |
+|hmmwv_01|wheels    |4      |
+|tank_03 |armored   |yes    |
+|tank_03 |crew      |4      |
+|tank_03 |wheels    |0      |
++--------+----------+-------+
+
+
+====================================================================================================
+6. MLlib on Iris: logistic regression + KMeans
+====================================================================================================
++----------+---+-------------+-------------+
+|   species|  n|avg_petal_len|avg_petal_wid|
++----------+---+-------------+-------------+
+|    setosa| 50|         1.46|         0.25|
+|versicolor| 50|         4.26|         1.33|
+| virginica| 50|         5.55|         2.03|
++----------+---+-------------+-------------+
+
+Logistic regression: train=126 test=24 accuracy=1.000
+Confusion matrix (rows = actual, cols = predicted):
++----------+----------+---------+------+
+|   species|versicolor|virginica|setosa|
++----------+----------+---------+------+
+|    setosa|         0|        0|    11|
+|versicolor|         6|        0|     0|
+| virginica|         0|        7|     0|
++----------+----------+---------+------+
+
+KMeans k=3 silhouette=0.645  (labels not used for training)
++----------+------+----------+---------+
+|prediction|setosa|versicolor|virginica|
++----------+------+----------+---------+
+|         0|     1|        37|        8|
+|         1|    49|         0|        0|
+|         2|     0|        13|       42|
++----------+------+----------+---------+
+

@@ -1,0 +1,4 @@
+Hello, World!
+java.version = 17.0.21.1
+java.vendor  = Ubuntu
+os           = Linux amd64

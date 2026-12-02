@@ -1,0 +1,7 @@
+run at: 2026-12-02T17:45:48Z
+host:   ip-172-31-41-124
+os:     Ubuntu 24.04.5 LTS
+ec2 instance-id:   i-0d108e92650c97411
+ec2 instance-type: m7i-flex.large
+ec2 region/az:     us-east-2c
+aws cli: aws-cli/2.43.2 Python/3.14.10 Linux/7.0.0-1018-aws exe/x86_64.ubuntu.24

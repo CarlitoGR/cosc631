@@ -1,0 +1,45 @@
+deptno  dname     
+------  ----------
+40      OPERATIONS
+empno  ename
+-----  -----
+7369   SMITH
+7566   JONES
+7788   SCOTT
+7876   ADAMS
+7902   FORD 
+ename
+-----
+BLAKE
+CLARK
+JONES
+KING 
+ename  sal   mgr_name  mgr_sal
+-----  ----  --------  -------
+FORD   3000  JONES     2975   
+SCOTT  3000  JONES     2975   
+lvl  ename
+---  -----
+1    FORD 
+1    SCOTT
+2    ADAMS
+2    SMITH
+
+obj       attr        val    
+--------  ----------  -------
+cargo_12  armored     no     
+cargo_12  cargo       general
+cargo_12  crew        2      
+cargo_12  payload_lb  22000  
+cargo_12  wheels      6      
+fuel_07   armored     no     
+fuel_07   cargo       fuel   
+fuel_07   crew        2      
+fuel_07   payload_lb  20000  
+fuel_07   wheels      6      
+hmmwv_01  armored     yes    
+hmmwv_01  crew        1      
+hmmwv_01  wheels      4      
+tank_03   armored     yes    
+tank_03   crew        4      
+tank_03   wheels      0      
