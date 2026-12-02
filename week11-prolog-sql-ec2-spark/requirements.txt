@@ -1,0 +1,5 @@
+pyspark>=4.0,<5
+pandas>=2.2,<3
+pyarrow>=18
+numpy>=1.26
+jupyterlab>=4
